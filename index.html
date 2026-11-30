@@ -157,7 +157,7 @@ body{
 .area-block{margin-bottom:32px}
 .area-title{font-family:'Pretendard',sans-serif;color:var(--gold);font-size:0.9rem;letter-spacing:2px;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--border-soft)}
 .area-title .sub{color:var(--text-muted);font-size:0.78rem;margin-left:10px;letter-spacing:0;font-weight:300}
-.q-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.q-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;align-items:start}
 .q-item{display:flex;align-items:center;gap:10px;background:var(--bg-dark);border:1px solid var(--border-line);border-radius:4px;padding:10px 12px;cursor:pointer;transition:all 0.15s;user-select:none}
 .q-item:hover{border-color:var(--border-soft)}
 .q-item.wrong{background:rgba(198,102,102,0.12);border-color:var(--danger);color:var(--cream)}
@@ -167,6 +167,13 @@ body{
 .q-item.wrong .q-area{color:var(--cream);opacity:0.75}
 .q-three{font-size:0.7rem;color:var(--gold-soft);font-weight:500;margin-left:auto}
 .q-wr{font-size:0.7rem;color:var(--text-muted);margin-left:auto}
+.q-item.has-pk{flex-wrap:wrap;row-gap:8px}
+.q-pk{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));gap:4px;cursor:default}
+.q-pk button{padding:5px 0;border-radius:7px;border:1px solid var(--border-line);background:var(--bg-dark);color:var(--text-dim);font:inherit;font-size:0.95rem;cursor:pointer;line-height:1.2}
+.q-pk button.unk{font-size:0.74rem}
+.q-pk button.on{border-color:var(--gold);color:var(--cream);background:rgba(165,174,240,.18)}
+.q-pk-h{flex-basis:100%;font-size:0.7rem;color:var(--cream);opacity:.75;margin-bottom:-4px}
+.q-item.need{box-shadow:0 0 0 2px #e8b4b4}
 .q-item.wrong .q-wr{color:var(--cream);opacity:0.7}
 
 /* ─── 약술형 논술(가천대) 오답 기입 ─── */
@@ -345,6 +352,7 @@ body{
   .step-label{font-size:0.78rem}
   .q-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
   .q-item{padding:8px 10px;font-size:0.85rem}
+  .q-pk{grid-template-columns:repeat(3,1fr)}
   .btn-row{flex-direction:column-reverse}
   .btn{width:100%}
   .score-block{grid-template-columns:1fr 1fr}
@@ -1545,7 +1553,7 @@ function renderStep2(){
   if(isYaksul()) return renderYakMark();
   const intro = el('div',{class:'section'},
     el('h2',{class:'section-title'},'오답 마킹'),
-    el('p',{class:'section-desc', html:'시험에서 틀린 문항을 모두 클릭해 주세요. 다시 클릭하면 해제됩니다. '+wrHint_(STATE.data)+' <strong style="color:var(--gold-soft)">3점</strong> 표시된 문항은 변별이 큰 자리입니다.'})
+    el('p',{class:'section-desc', html:'시험에서 틀린 문항을 모두 클릭해 주세요. 다시 클릭하면 해제됩니다. <strong style="color:var(--cream)">틀린 문항을 누르면 ①~⑤ 번호가 나오니, 시험에서 고른 답도 눌러 주세요.</strong> 기억나지 않으면 ‘모름’을 누릅니다. '+wrHint_(STATE.data)+' <strong style="color:var(--gold-soft)">3점</strong> 표시된 문항은 변별이 큰 자리입니다.'})
   );
   root.appendChild(intro);
 
@@ -1563,9 +1571,10 @@ function renderStep2(){
 
   const btnRow = el('div',{class:'btn-row'},
     el('button',{class:'btn btn-ghost', onclick:()=>{STATE.step=1; renderDiag();}},'← 이전'),
-    el('button',{class:'btn btn-primary', onclick:()=>{STATE.step=3; renderDiag();}},'다음 단계 →')
+    el('button',{class:'btn btn-primary', onclick:()=>{ if(checkPick_()){ STATE.step=3; renderDiag(); } }},'다음 단계 →')
   );
   root.appendChild(btnRow);
+  root.appendChild(el('div',{id:'pickMsg', class:'pk-msg'}));
 }
 function areaBlock(title, questions, scope){
   const block = el('div',{class:'section area-block'},
@@ -1576,17 +1585,37 @@ function areaBlock(title, questions, scope){
     const key = scope==='common' ? `common-${q.no}` : `${scope}-${q.no}`;
     const isWrong = STATE.wrong.has(key);
     const areaTag = shortArea(q.area);
-    const item = el('div',{class:isWrong?'q-item wrong':'q-item'},
+    const item = el('div',{class:isWrong?'q-item wrong':'q-item', 'data-k':key},
       el('span',{class:'q-num'}, q.no+'번'),
       areaTag ? el('span',{class:'q-area'}, areaTag) : null,
       q.three ? el('span',{class:'q-three'},'3점') : null,
       q.wr!=null ? el('span',{class:'q-wr'}, q.wr+'%') : null
     );
+    const paintPk = ()=>{
+      pkInit_();
+      item.querySelectorAll('.q-pk,.q-pk-h').forEach(n=>n.remove());
+      item.classList.remove('need');
+      const on = STATE.wrong.has(key);
+      item.classList.toggle('has-pk', on);
+      if(!on) return;
+      const pk = el('div',{class:'q-pk'});
+      PK_MARKS.concat(['모름']).forEach(mk=>{
+        const b = el('button',{type:'button', class:(STATE.pick[key]===mk?'on':'')+(mk==='모름'?' unk':'')}, mk);
+        b.onclick = (ev)=>{ ev.stopPropagation(); STATE.pick[key] = mk; [...pk.children].forEach(c=>c.classList.remove('on')); b.classList.add('on'); item.classList.remove('need'); };
+        pk.appendChild(b);
+      });
+      pk.onclick = (ev)=>ev.stopPropagation();
+      item.appendChild(el('span',{class:'q-pk-h'}, '내가 고른 답'));
+      item.appendChild(pk);
+    };
     item.onclick = ()=>{
-      if(STATE.wrong.has(key)) STATE.wrong.delete(key);
+      pkInit_();
+      if(STATE.wrong.has(key)){ STATE.wrong.delete(key); delete STATE.pick[key]; }
       else STATE.wrong.add(key);
       item.classList.toggle('wrong');
+      paintPk();
     };
+    paintPk();
     grid.appendChild(item);
   });
   block.appendChild(grid);
@@ -1611,7 +1640,6 @@ function renderStep3(){
       return;
     }
   }
-  root.appendChild(renderPickBox_());
   root.appendChild(renderTimeShortBox_());
   const _noSurvey = !(STATE.data.timeSurvey && STATE.data.timeSurvey.length);   // 짧은 시험: 시간 진단 설문 없음
   const intro = _noSurvey ? el('span') : el('div',{class:'section'},
@@ -1713,16 +1741,23 @@ function pkRangesClean_(){
   return (ts.ranges||[]).map(r=>({from:parseInt(r.from,10), to:parseInt(r.to,10)}))
     .filter(r=>r.from>=1 && r.to>=1 && r.from<=45 && r.to<=45).map(r=>r.from<=r.to ? r : {from:r.to, to:r.from});
 }
+// 2단계(오답 마킹)에서 틀린 문항마다 고른 답을 받았는지 확인
+function checkPick_(){
+  pkInit_();
+  const msg = document.getElementById('pickMsg'); const say = t=>{ if(msg) msg.textContent = t; };
+  document.querySelectorAll('.q-item.need').forEach(r=>r.classList.remove('need'));
+  const miss = pkSortKeys_().filter(k=>!STATE.pick[k]);
+  if(miss.length){
+    miss.forEach(k=>{ const r = document.querySelector('.q-item[data-k="'+k+'"]'); if(r) r.classList.add('need'); });
+    const first = document.querySelector('.q-item.need'); if(first) first.scrollIntoView({behavior:'smooth', block:'center'});
+    say('고른 답을 누르지 않은 문항이 '+miss.length+'개 있습니다. 기억나지 않으면 ‘모름’을 눌러 주세요.'); return false;
+  }
+  say(''); return true;
+}
 function checkPickAndTime_(){
   pkInit_();
   const msg = document.getElementById('pickMsg'); const say = t=>{ if(msg) msg.textContent = t; };
-  document.querySelectorAll('.pk-row.need').forEach(r=>r.classList.remove('need'));
-  const miss = pkSortKeys_().filter(k=>!STATE.pick[k]);
-  if(miss.length){
-    miss.forEach(k=>{ const r = document.querySelector('.pk-row[data-k="'+k+'"]'); if(r) r.classList.add('need'); });
-    const first = document.querySelector('.pk-row.need'); if(first) first.scrollIntoView({behavior:'smooth', block:'center'});
-    say('고른 답을 적지 않은 문항이 '+miss.length+'개 있습니다. 기억나지 않으면 ‘모름’을 눌러 주세요.'); return false;
-  }
+  if(pkSortKeys_().some(k=>!STATE.pick[k])){ STATE.step=2; renderDiag(); checkPick_(); return false; }
   const ts = STATE.timeShort, sec = document.getElementById('tsSec');
   if(ts.state!=='no' && ts.state!=='yes'){ if(sec){ sec.classList.add('need'); sec.scrollIntoView({behavior:'smooth', block:'center'}); } say('시간이 부족했는지 골라 주세요.'); return false; }
   if(ts.state==='yes' && !pkRangesClean_().length){ if(sec){ sec.classList.add('need'); sec.scrollIntoView({behavior:'smooth', block:'center'}); } say('시간이 부족했던 구간의 시작 번호와 끝 번호를 적어 주세요(1~45).'); return false; }
