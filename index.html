@@ -608,7 +608,7 @@ const EXAM_LIST = [
   },
   {
     id: 'yb1-2026-2', file: 'data/mock-yb1-2026-2.json', course: 'clinic', grade: '예비고1', mini: true,
-    no: '제 2 회', tagDate: '2026 예비고1 실전 모의고사 2회 · 12문항(3번 제외)',
+    no: '제 2 회', tagDate: '2026 예비고1 실전 모의고사 2회 · 13문항',
     status: 'active', statusLabel: '정식 운영'
   },
   {
@@ -1199,7 +1199,7 @@ function buildCardContent(meta, data=null){
     const qs = data ? (data.questions.common||[]) : [];
     const full = qs.reduce((t,q)=>t+(q.three?3:2),0);
     const cnt = {}; qs.forEach(q=>{ const k=String(q.area||'').split('>')[0]; cnt[k]=(cnt[k]||0)+1; });
-    const comp = !data ? '...' : `<strong>${qs.length}문항</strong>, 만점 <strong>${full}점</strong> (3번은 시험지에서 빠진 문항이라 채점하지 않음)`;
+    const comp = !data ? '...' : `<strong>${qs.length}문항</strong>, 만점 <strong>${full}점</strong>${qs.some(q=>q.no===3)?'':' (3번은 시험지에서 빠진 문항이라 채점하지 않음)'}`;
     const areas = !data ? '...' : Object.keys(cnt).map(k=>`${escape(k)} ${cnt[k]}문항`).join(', ');
     const fragM = document.createDocumentFragment(); const innerM = document.createElement('div');
     innerM.innerHTML = `
