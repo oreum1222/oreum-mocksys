@@ -1408,13 +1408,14 @@ function loadExamReport(examId, info){
     // 시트의 선택선지('28:②, 33:④')를 되살린다 — 없으면 빈 채로 둔다
     STATE.pick = {};
     if(info.pick){
-      String(info.pick).split(',').forEach(seg=>{
-        const m = seg.trim().match(/^(\d+)\s*:\s*(.+)$/);
-        if(!m) return;
-        const key = wrongList.find(k=>String(k).split('-')[1] === m[1]);
-        if(key) STATE.pick[key] = m[2].trim();
+      // '3:②, 5:모름 / 정답을 골라 맞음 처리 7:③' 형식도 읽는다(2026-12-15)
+      String(info.pick).replace(/(\d+)\s*:\s*([①②③④⑤]|모름)/g, (_, no, mk)=>{
+        const key = wrongList.find(k=>String(k).split('-')[1] === no) || (d.examMeta && d.examMeta.unified ? 'common-'+no : null);
+        if(key) STATE.pick[key] = mk;
+        return _;
       });
     }
+    pkFixRight_();   // 예전 제출분도 고른 답이 정답이면 맞힌 문항으로 다시 계산
     STATE.timeAns = {};  // 시트엔 라벨만 저장됨 — 답변 자체는 복원 불가
     STATE.result = computeResult();
     // timeDiag는 시트 라벨로 직접 찾아 덮어쓰기
@@ -1769,9 +1770,27 @@ function checkPickAndTime_(){
   say(''); return true;
 }
 // 시트에 싣는 글: '3:②, 37:④' / '38-45, 30-34' / '없음'
-function pkPickText_(){ if(STATE.parentMode && isSeminar_()) return '학부모 응답(모름)'; return pkSortKeys_().map(k=>String(k).split('-')[1]+':'+(STATE.pick[k]||'')).join(', '); }
+function pkPickText_(){
+  if(STATE.parentMode && isSeminar_()) return '학부모 응답(모름)';
+  const t = pkSortKeys_().map(k=>String(k).split('-')[1]+':'+(STATE.pick[k]||'')).join(', ');
+  const f = (STATE.fixedRight||[]).map(k=>String(k).split('-')[1]+':'+STATE.pick[k]).join(', ');
+  return f ? (t ? t+' / ' : '')+'정답을 골라 맞음 처리 '+f : t;
+}
 function pkTimeText_(){ if(STATE.parentMode && isSeminar_()) return '학부모 응답(모름)'; const ts = STATE.timeShort||{}; if(ts.state==='no') return '없음'; const r = pkRangesClean_(); return r.length ? r.map(x=>x.from+'-'+x.to).join(', ') : ''; }
+// 틀렸다고 표시했지만 고른 답이 정답인 문항은 맞힌 문항으로 고친다(학생이 전 문항을 표시하는 경우, 2026-12-15)
+function pkAnsMk_(k){
+  const [sc, no] = String(k).split('-');
+  const a = (((STATE.data||{}).answers||{})[sc]||{})[no];
+  return typeof a==='number' ? PK_MARKS[a-1] : String(a||'');
+}
+function pkFixRight_(){
+  if(isYaksul() || !STATE.pick) { STATE.fixedRight = []; return; }
+  Array.from(STATE.wrong).forEach(k=>{ const mk = pkAnsMk_(k); if(mk && STATE.pick[k]===mk) STATE.wrong.delete(k); });
+  STATE.fixedRight = Object.keys(STATE.pick).filter(k=>!STATE.wrong.has(k) && STATE.pick[k] && STATE.pick[k]===pkAnsMk_(k))
+    .sort((a,b)=>(+String(a).split('-')[1])-(+String(b).split('-')[1]));
+}
 function goToResult(){
+  if(!(STATE.parentMode && isSeminar_())) pkFixRight_();
   STATE.result = computeResult();
   if(STATE.parentMode && isSeminar_()) STATE.result.timeDiag = null;   // 학부모 응답: 시간 진단 생략
   STATE.step = 4;
@@ -1983,6 +2002,11 @@ function renderStep4(){
   const wBlock = el('div',{class:'diag-section'},
     el('div',{class:'diag-section-title'}, `틀린 문항 분석 — ${r.wrongDetails.length}문항`)
   );
+  if(STATE.fixedRight && STATE.fixedRight.length){
+    const nos = STATE.fixedRight.map(k=>String(k).split('-')[1]+'번('+STATE.pick[k]+')').join(', ');
+    wBlock.appendChild(el('div',{class:'q-lab q-lab-warn'}, el('div',{class:'q-lab-h'},'맞힌 문항으로 처리했습니다'),
+      el('div',{class:'q-lab-b'}, nos+'은 틀렸다고 표시했지만 고른 답이 정답이어서 맞힌 문항으로 계산했습니다. 오답 마킹에는 틀린 문항만 표시하면 됩니다.')));
+  }
   if(r.wrongDetails.length===0){
     wBlock.appendChild(el('p',{class:'empty-msg'},'만점입니다. 다음 회차도 같은 흐름으로 가시면 됩니다.'));
   } else {
