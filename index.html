@@ -457,6 +457,7 @@ const DATA_VER = '20261129a';   // 회차 JSON 캐시 버스터 — 데이터 �
 // 수업(강좌) 탭 — 회차 항목에 course 키가 없으면 고3/N수로 본다
 const COURSES = [
   { key:'g3', label:'고3/N수 수능 정규반', short:'고3', footer:'오름 국어학원 고3/N수 수능 정규반', empty:'' },
+  { key:'early', label:'고3 조기 개강', short:'고3', footer:'오름 국어학원 고3 조기 개강', empty:'고3 조기 개강 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },  // 2026-12-18
   { key:'g2', label:'고2 수능 정규반', short:'고2', footer:'오름 국어학원 고2 수능 정규반', empty:'고2 수능 정규반 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },
   { key:'clinic', label:'예비 고1 클리닉', short:'예비고1', footer:'오름 국어학원 예비 고1 클리닉', empty:'예비 고1 클리닉 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },
   { key:'seminar', label:'설명회 특별판', short:'고1', footer:'오름 국어학원 설명회 특별판', empty:'설명회 특별판 회차는 준비 중입니다.', hidden:true },  // 2026-11-27 탭에서 내림(회차 자료와 직접 주소는 그대로)
@@ -614,6 +615,11 @@ const EXAM_LIST = [
   {
     id: 'yb1-2026-3', file: 'data/mock-yb1-2026-3.json', course: 'clinic', grade: '예비고1', mini: true,
     no: '제 3 회', tagDate: '2026 예비고1 실전 모의고사 3회 · 12문항',
+    status: 'active', statusLabel: '정식 운영'
+  },
+  {
+    id: 'g3e-2027-1', file: 'data/mock-g3e-2027-1.json', course: 'early', grade: '고3', mini: true,
+    no: '제 1 회', tagDate: '고3 조기 개강 실전 모의고사 · 21문항',
     status: 'active', statusLabel: '정식 운영'
   },
   {
@@ -1204,7 +1210,7 @@ function buildCardContent(meta, data=null){
     const qs = data ? (data.questions.common||[]) : [];
     const full = qs.reduce((t,q)=>t+(q.three?3:2),0);
     const cnt = {}; qs.forEach(q=>{ const k=String(q.area||'').split('>')[0]; cnt[k]=(cnt[k]||0)+1; });
-    const comp = !data ? '...' : `<strong>${qs.length}문항</strong>, 만점 <strong>${full}점</strong> (3번은 시험지에서 빠진 문항이라 채점하지 않음)`;
+    const comp = !data ? '...' : `<strong>${qs.length}문항</strong>, 만점 <strong>${full}점</strong>${courseOf(meta)==='clinic' ? ' (3번은 시험지에서 빠진 문항이라 채점하지 않음)' : ''}`;
     const areas = !data ? '...' : Object.keys(cnt).map(k=>`${escape(k)} ${cnt[k]}문항`).join(', ');
     const fragM = document.createDocumentFragment(); const innerM = document.createElement('div');
     innerM.innerHTML = `
@@ -1217,7 +1223,7 @@ function buildCardContent(meta, data=null){
       <span class="card-arrow">→</span>
     </div>
     <h2 class="card-name">${escape(examLabel)}</h2>
-    <p class="card-date">[오름] 국어 예비 고1 클리닉</p>
+    <p class="card-date">${courseOf(meta)==='clinic' ? '[오름] 국어 예비 고1 클리닉' : '[오름] 국어 '+escape(courseInfo(courseOf(meta)).label)}</p>
     <div class="card-body">
       <div class="card-body-block"><span class="body-label">구성</span><p class="body-value">${comp}</p></div>
       <div class="card-body-block"><span class="body-label">영역</span><p class="body-value">${areas}</p></div>
