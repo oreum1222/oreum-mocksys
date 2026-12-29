@@ -129,6 +129,7 @@ details[open] summary .cnt::after{transform:rotate(-135deg);margin-top:3px}
 .pk b{color:var(--co);margin-right:4px}
 .fx{margin-top:9px;background:var(--pwG);border:1px solid rgba(154,171,255,.18);border-radius:10px;padding:9px 11px;color:var(--t1)}
 .fx b{color:var(--pw);margin-right:4px}
+.fx.nl{white-space:pre-line}.fx.nl b{display:block}
 
 .fade{animation:fu .7s var(--eo) both}
 @keyframes fu{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
@@ -302,7 +303,8 @@ async function render(j){
       const pk = picks[no] || picks[key] || '';
       const i = '①②③④⑤'.indexOf(pk);
       const note = (i >= 0 && q.optionNotes) ? (q.optionNotes[String(i + 1)] || '') : '';
-      const w = { r, no: Number(no), q, tag: t, pick: pk, note };
+      const nx = (i >= 0 && q.optionNext) ? (q.optionNext[String(i + 1)] || '') : '';   // 고른 오답을 다시 정리하는 글
+      const w = { r, no: Number(no), q, tag: t, pick: pk, note, nx };
       wr[t] = (wr[t] || 0) + 1; (groups[t] = groups[t] || []).push(w); allW.push(w);
     });
   }
@@ -373,7 +375,8 @@ async function render(j){
       + `<div class="row"><span>발문 유형</span><div>${E(q.type || '')}</div></div>`
       + (q.coreElement ? `<div class="row"><span>핵심</span><div>${E(q.coreElement)}</div></div>` : '')
       + (w.pick ? `<div class="pk"><b>내가 고른 답 ${E(w.pick)}</b>${w.note ? E(w.note) : ''}</div>` : '')
-      + (q.remediation ? `<div class="fx"><b>다시 볼 때</b>${E(q.remediation)}</div>` : '') + '</div>';
+      + (q.remediation ? `<div class="fx${w.nx ? ' nl' : ''}"><b>다시 볼 때</b>${E(w.nx ? q.remediation.replace(/\s*오답 워크북 \d+쪽부터.*$/, '') : q.remediation)}</div>` : '')
+      + (w.nx ? `<div class="fx nl"><b>고른 답 정리</b>${E(w.nx)}</div>` : '') + '</div>';
   }).join('') + '</details>').join('');
 
   const last = rounds[rounds.length - 1].r;

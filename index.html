@@ -247,6 +247,7 @@ body{
 .ts-row input:focus{outline:none;border-color:var(--gold)}
 .ts-x,.ts-add{font:inherit;font-size:.85rem;padding:5px 10px;border-radius:8px;border:1px dashed var(--border-line);background:transparent;color:var(--text-dim);cursor:pointer}
 #tsSec.need{box-shadow:inset 3px 0 0 #e8b4b4}
+.q-nx{display:block;color:var(--text-secondary);font-size:.84rem;font-weight:600;margin-bottom:1px}.q-nx-2{margin-top:14px}.q-p{display:block}.q-p+.q-p{margin-top:8px}
 .cf-key{list-style:none;margin:14px 0 0;padding:0;color:var(--text-secondary);font-size:.92rem;line-height:1.9}
 .cf-key b{display:inline-block;min-width:28px;color:var(--cream);font-size:1.05rem}
 .cf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:0 28px}
@@ -462,7 +463,7 @@ body.landing .corner-logo{display:none}
 
 <script>
 // ─────────────────── State ───────────────────
-const DATA_VER = '20261229a';   // 회차 JSON 캐시 버스터 — 데이터 구조 바뀌면 갱신
+const DATA_VER = '20261229b';   // 회차 JSON 캐시 버스터 — 데이터 구조 바뀌면 갱신
 // 수업(강좌) 탭 — 회차 항목에 course 키가 없으면 고3/N수로 본다
 const COURSES = [
   { key:'g3', label:'고3/N수 수능 정규반', short:'고3', footer:'오름 국어학원 고3/N수 수능 정규반', empty:'' },
@@ -1788,6 +1789,13 @@ function renderStep3(){
 
 // ── 틀린 문항에서 고른 답(오답 선지): 틀린 근거를 분석하는 데 쓴다 ──
 const PK_MARKS = ['①','②','③','④','⑤'];
+// 고른 오답을 다시 정리하는 글(문항 자료의 optionNext, 2026-12-29). 없는 회차는 null이라 예전처럼 remediation만 보인다
+function pkNext_(q, mk){
+  const i = PK_MARKS.indexOf(mk||''), opt = i>=0 && q.optionNext ? q.optionNext[String(i+1)] : '';
+  return opt ? {rem:String(q.remediation||'').replace(/\s*오답 워크북 \d+쪽부터.*$/,''), opt} : null;
+}
+// 줄바꿈이 든 글은 문단으로 나누어 보인다
+function paras_(t){ t = String(t||''); return t.includes('\n') ? t.split('\n').map(p=>el('span',{class:'q-p'}, p)) : t; }
 function pkInit_(){ if(!STATE.pick) STATE.pick = {}; if(!STATE.timeShort) STATE.timeShort = {state:null, ranges:[{from:'',to:''}]}; }
 function pkLabel_(key){ const m = String(key).match(/^(common|lm|hs)-(\d+)$/); if(!m) return key; return m[2]+'번'+(m[1]==='lm'?' (언매)':(m[1]==='hs'?' (화작)':'')); }
 function pkSortKeys_(){ return Array.from(STATE.wrong).sort((a,b)=>(+String(a).split('-')[1])-(+String(b).split('-')[1])); }
@@ -2127,14 +2135,18 @@ function renderStep4(){
       if(q.why){   // 학생과 학부모가 읽는 칸 제목 형식(2026-11-29 예비고1부터)
         const ansNo = ((STATE.data.answers||{})[q.scope]||{})[String(q.no)];
         const ansMk = typeof ansNo==='number' ? PK_MARKS[ansNo-1] : String(ansNo||'');
-        const lab = (t, body, cls)=>{ if(body) block.appendChild(el('div',{class:'q-lab'+(cls?' '+cls:'')}, el('div',{class:'q-lab-h'}, t), el('div',{class:'q-lab-b'}, body))); };
+        const lab = (t, body, cls)=>{ if(body) block.appendChild(el('div',{class:'q-lab'+(cls?' '+cls:'')}, el('div',{class:'q-lab-h'}, t), el('div',{class:'q-lab-b'}, paras_(body)))); };
         const _eul = mk=>({'①':'을','②':'를','③':'을','④':'를','⑤':'를'}[mk]||'를'), _eun = mk=>({'①':'은','②':'는','③':'은','④':'는','⑤':'는'}[mk]||'는');
         if(pkMk_ && pkMk_===ansMk) lab('확인해 주세요', '고른 답 '+pkMk_+_eun(pkMk_)+' 이 문항의 정답입니다. 채점할 때 틀린 문항으로 잘못 표시하지 않았는지 다시 확인해 주세요.', 'q-lab-warn');
         lab('이 문항이 묻는 것', q.coreElement);
         if(pkNote_) lab(pkMk_+_eul(pkMk_)+' 골랐다면', pkNote_);
         else lab('틀렸다면 점검할 점', q.weakness1);
         lab('정답이 '+ansMk+'인 이유', q.why);
-        lab('다음에는 이렇게', q.remediation);
+        { const nx = pkNext_(q, pkMk_);   // 고른 오답을 다시 정리하는 글이 있으면 두 부분으로 보인다
+          if(!nx) lab('다음에는 이렇게', q.remediation);
+          else block.appendChild(el('div',{class:'q-lab'}, el('div',{class:'q-lab-h'},'다음에는 이렇게'),
+            el('div',{class:'q-lab-b'}, el('b',{class:'q-nx'},'정답을 찾으려면'), paras_(nx.rem)),
+            el('div',{class:'q-lab-b q-nx-2'}, el('b',{class:'q-nx'},'고른 답 '+pkMk_+_eun(pkMk_)+' 이렇게 정리해 두기'), paras_(nx.opt)))); }
         wBlock.appendChild(block);
         return;
       }
@@ -2792,7 +2804,7 @@ function submitResult(isManual){
       three: !!q.three, wr: q.wr||null,
       coreElement: q.coreElement||'',
       weakness1: q.weakness1||'', weakness2: q.weakness2||'',
-      remediation: q.remediation||'',
+      remediation: (nx=>(nx ? nx.rem+' [고른 답 정리] '+nx.opt : (q.remediation||'')).replace(/\n/g,' '))(pkNext_(q, (STATE.pick||{})[(q.scope==='common'?'common':q.scope)+'-'+q.no])),
       parentNote: q.parentNote||''
     }))),
     timeDiagJson: JSON.stringify(isYaksul() ? null : (r.timeDiag||null)),
