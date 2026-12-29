@@ -247,6 +247,15 @@ body{
 .ts-row input:focus{outline:none;border-color:var(--gold)}
 .ts-x,.ts-add{font:inherit;font-size:.85rem;padding:5px 10px;border-radius:8px;border:1px dashed var(--border-line);background:transparent;color:var(--text-dim);cursor:pointer}
 #tsSec.need{box-shadow:inset 3px 0 0 #e8b4b4}
+.cf-key{list-style:none;margin:14px 0 0;padding:0;color:var(--text-secondary);font-size:.92rem;line-height:1.9}
+.cf-key b{display:inline-block;min-width:28px;color:var(--cream);font-size:1.05rem}
+.cf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:0 28px}
+.cf-row{flex-wrap:nowrap;justify-content:space-between}
+.cf-row .pk-no small{margin-left:8px;color:var(--text-muted);font-weight:400;font-size:.78rem}
+.cf-row .pk-b{min-width:46px;min-height:42px}
+.cf-tbl{width:100%;border-collapse:collapse;font-size:.92rem;margin-bottom:6px}
+.cf-tbl th,.cf-tbl td{padding:10px 6px;border-bottom:1px solid var(--border-line);text-align:center;color:var(--cream)}
+.cf-tbl th{color:var(--text-muted);font-weight:500;font-size:.8rem}.cf-tbl .cf-m{font-size:1.1rem;font-weight:700}
 .pk-msg{margin-top:10px;color:#e8b4b4;font-size:.92rem;text-align:right;min-height:1.2em}
 .yk-take{display:flex;gap:9px;margin-top:8px}
 .yk-mscore{display:none;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
@@ -453,11 +462,12 @@ body.landing .corner-logo{display:none}
 
 <script>
 // ─────────────────── State ───────────────────
-const DATA_VER = '20261129a';   // 회차 JSON 캐시 버스터 — 데이터 구조 바뀌면 갱신
+const DATA_VER = '20261229a';   // 회차 JSON 캐시 버스터 — 데이터 구조 바뀌면 갱신
 // 수업(강좌) 탭 — 회차 항목에 course 키가 없으면 고3/N수로 본다
 const COURSES = [
   { key:'g3', label:'고3/N수 수능 정규반', short:'고3', footer:'오름 국어학원 고3/N수 수능 정규반', empty:'' },
   { key:'early', label:'고3 조기 개강', short:'고3', footer:'오름 국어학원 고3 조기 개강', empty:'고3 조기 개강 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },  // 2026-12-18
+  { key:'mini', label:'미니 모의고사', short:'고3', footer:'오름 국어학원 미니 모의고사', empty:'미니 모의고사 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },  // 2026-12-29
   { key:'g2', label:'고2 수능 정규반', short:'고2', footer:'오름 국어학원 고2 수능 정규반', empty:'고2 수능 정규반 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },
   { key:'clinic', label:'예비 고1 클리닉', short:'예비고1', footer:'오름 국어학원 예비 고1 클리닉', empty:'예비 고1 클리닉 회차는 준비 중입니다.<br>첫 회차가 올라오면 이 자리에 표시됩니다.' },
   { key:'seminar', label:'설명회 특별판', short:'고1', footer:'오름 국어학원 설명회 특별판', empty:'설명회 특별판 회차는 준비 중입니다.', hidden:true },  // 2026-11-27 탭에서 내림(회차 자료와 직접 주소는 그대로)
@@ -625,6 +635,11 @@ const EXAM_LIST = [
   {
     id: 'g3e-2027-2', file: 'data/mock-g3e-2027-2.json', course: 'early', grade: '고3', mini: true,
     no: '제 2 회', tagDate: '고3 조기 개강 실전 모의고사 2회 · 18문항',
+    status: 'active', statusLabel: '정식 운영'
+  },
+  {
+    id: 'mini-2027-1', file: 'data/mock-mini-2027-1.json', course: 'mini', grade: '고3', mini: true,
+    no: '1-1주차', tagDate: '수능 정규반 1-1주차 모의고사 · 16문항',
     status: 'active', statusLabel: '정식 운영'
   },
   {
@@ -1318,6 +1333,7 @@ function loadExam(examId){
     const _em = STATE.data && STATE.data.examMeta;   // 회차에 학년이 따로 적혀 있으면(고1 설명회 특별판 등) 그 학년
     STATE.student = { name:'', school:'', grade: (_em && _em.grade) ? _em.grade : (courseOf(_em)==='g2' ? '고2' : '고3'), choice:null, raw:null };
     STATE.wrong = new Set();
+    STATE.conf = {};
     STATE.timeAns = {};
     STATE.result = null;
     STATE.yak = null;
@@ -1383,6 +1399,7 @@ function loadExamPreview(examId, choice, pattern){
       choice: choice,
       raw: null
     };
+    STATE.conf = {};
     STATE.wrong = generatePreviewWrong(d, choice, pattern);
     STATE.timeAns = generatePreviewTimeAns(pattern);
     STATE.result = computeResult();
@@ -1418,6 +1435,7 @@ function loadExamReport(examId, info){
     STATE.wrong = new Set(wrongList);
     // 시트의 선택선지('28:②, 33:④')를 되살린다 — 없으면 빈 채로 둔다
     STATE.pick = {};
+    STATE.conf = cfParse_(info.pick);
     if(info.pick){
       // '3:②, 5:모름 / 정답을 골라 맞음 처리 7:③' 형식도 읽는다(2026-12-15)
       String(info.pick).replace(/(\d+)\s*:\s*([①②③④⑤]|모름)/g, (_, no, mk)=>{
@@ -1455,14 +1473,16 @@ function renderDiag(){
   const header = el('div',{class:'diag-header'},
     el('span',{class:'exam-tag'},'국어 영역 · 진단'),
     el('h1',{class:'diag-title'},exam.label),
-    el('p',{class:'diag-sub'}, isYaksul() ? '3단계 진단 — 기본 정보 → 오답 기입 → 진단 리포트' : '4단계 진단 — 기본 정보 → 오답 마킹 → 시간 진단 → 진단 리포트')
+    el('p',{class:'diag-sub'}, isYaksul() ? '3단계 진단 — 기본 정보 → 오답 기입 → 진단 리포트' : isConf_() ? '5단계 진단: 기본 정보, 확신 표시, 오답 마킹, 시간 진단, 진단 리포트' : '4단계 진단 — 기본 정보 → 오답 마킹 → 시간 진단 → 진단 리포트')
   );
   const steps = isYaksul()
     ? el('div',{class:'step-bar'}, stepEl(1,'기본 정보'), stepEl(2,'오답 기입'), stepEl(4,'진단 결과'))
+    : isConf_() ? el('div',{class:'step-bar'}, stepEl(1,'기본 정보'), stepEl(1.5,'확신 표시'), stepEl(2,'오답 마킹'), stepEl(3,'시간 진단'), stepEl(4,'진단 결과'))
     : el('div',{class:'step-bar'}, stepEl(1,'기본 정보'),stepEl(2,'오답 마킹'),stepEl(3,'시간 진단'),stepEl(4,'진단 결과'));
   root.appendChild(back); root.appendChild(header); root.appendChild(steps);
 
   if(STATE.step===1) renderStep1();
+  else if(STATE.step===1.5) renderConfStep_();
   else if(STATE.step===2) renderStep2();
   else if(STATE.step===3) renderStep3();
   else if(STATE.step===4) renderStep4();
@@ -1470,7 +1490,7 @@ function renderDiag(){
 }
 function stepEl(n,label){
   const cls = STATE.step===n ? 'step active' : (STATE.step>n ? 'step done' : 'step');
-  const shown = (typeof isYaksul==='function' && isYaksul() && n===4) ? 3 : n;   // 약술은 3단계 흐름
+  const shown = (typeof isYaksul==='function' && isYaksul() && n===4) ? 3 : isConf_() ? ({1:1,1.5:2,2:3,3:4,4:5})[n] : n;   // 약술은 3단계, 확신 표시가 있는 회차는 5단계 흐름
   return el('div',{class:cls},
     el('span',{class:'step-num'},'STEP '+shown),
     el('span',{class:'step-label'},label)
@@ -1562,7 +1582,73 @@ function nextFromStep1(){
   if(!s.name?.trim()) return alert(isSeminar_() ? '이름이나 닉네임을 입력해 주세요.' : '이름을 입력해 주세요.');
   if(!s.school?.trim()) return alert('학교를 입력해 주세요.');
   if(!isYaksul() && !isUnified() && !s.choice) return alert('선택 과목을 선택해 주세요.');
-  STATE.step = 2; renderDiag();
+  STATE.step = isConf_() ? 1.5 : 2; renderDiag();
+}
+
+// ─── 확신 표시(○ △ ×, 2026-12-29): 회차 자료의 examMeta.confidence가 true인 시험(미니 모의고사)만 ───
+// 오답을 표시하기 전에 받는다. 시트에는 '선택선지' 칸 맨 앞에 '확신(○ 1 2 | △ 3 | × 4)'로 남는다(서버를 고치지 않아도 저장된다).
+const CF_MARKS = ['○','△','×'];
+const CF_DESC = {'○':'정답의 근거를 설명할 수 있었습니다.','△':'답은 골랐지만 다른 선지와 헷갈렸습니다.','×':'모르고 찍었거나 풀지 못했습니다.'};
+function isConf_(){ const d = STATE.data; return !!(d && d.examMeta && d.examMeta.confidence); }
+function cfNos_(mk){ return Object.keys(STATE.conf||{}).filter(n=>STATE.conf[n]===mk).map(Number).sort((a,b)=>a-b); }
+function cfText_(){
+  const t = CF_MARKS.map(mk=>{ const ns = cfNos_(mk); return ns.length ? mk+' '+ns.join(' ') : ''; }).filter(Boolean).join(' | ');
+  return isConf_() && t ? '확신('+t+')' : '';
+}
+function cfParse_(s){
+  const out = {}, m = String(s||'').match(/확신\(([^)]*)\)/); if(!m) return out;
+  m[1].split('|').forEach(p=>{ p = p.trim(); if(CF_MARKS.includes(p[0])) (p.slice(1).match(/\d+/g)||[]).forEach(n=>{ out[n] = p[0]; }); });
+  return out;
+}
+function renderConfStep_(){
+  if(!STATE.conf) STATE.conf = {};
+  const qs = STATE.data.questions.common;
+  root.appendChild(el('div',{class:'section'},
+    el('h2',{class:'section-title'},'확신 표시'),
+    el('p',{class:'section-desc'},'오답을 표시하기 전에, 문제를 풀 때 얼마나 확신했는지 문항마다 골라 주세요. 이미 채점했더라도 맞고 틀린 결과에 맞추지 말고 풀 때 느낀 그대로 고릅니다.'),
+    el('ul',{class:'cf-key'}, ...CF_MARKS.map(mk=>el('li',{}, el('b',{},mk), CF_DESC[mk])))));
+  const grid = el('div',{class:'cf-grid'});
+  qs.forEach(q=>{
+    const row = el('div',{class:'pk-row cf-row', 'data-no':String(q.no)}, el('span',{class:'pk-no'}, q.no+'번', el('small',{}, shortArea(q.area)||'')));
+    const opts = el('div',{class:'pk-opts', role:'group', 'aria-label':q.no+'번 확신 표시'});
+    CF_MARKS.forEach(mk=>{
+      const on = STATE.conf[q.no]===mk;
+      const b = el('button',{type:'button', class:'pk-b'+(on?' on':''), 'aria-pressed':on?'true':'false', 'aria-label':q.no+'번 '+mk+' '+CF_DESC[mk]}, mk);
+      b.onclick = ()=>{ STATE.conf[q.no] = mk; [...opts.children].forEach(c=>{ c.classList.toggle('on', c===b); c.setAttribute('aria-pressed', c===b?'true':'false'); }); row.classList.remove('need'); };
+      opts.appendChild(b);
+    });
+    row.appendChild(opts); grid.appendChild(row);
+  });
+  root.appendChild(el('div',{class:'section'}, grid));
+  root.appendChild(el('div',{class:'btn-row'},
+    el('button',{class:'btn btn-ghost', onclick:()=>{ STATE.step=1; renderDiag(); }},'← 이전'),
+    el('button',{class:'btn btn-primary', onclick:()=>{
+      const miss = qs.filter(q=>!STATE.conf[q.no]);
+      if(miss.length){
+        miss.forEach(q=>grid.querySelector('[data-no="'+q.no+'"]').classList.add('need'));
+        grid.querySelector('.need').scrollIntoView({behavior:'smooth', block:'center'});
+        document.getElementById('pickMsg').textContent = '아직 표시하지 않은 문항이 '+miss.length+'개 있습니다.'; return;
+      }
+      STATE.step=2; renderDiag();
+    }},'다음 단계 →')));
+  root.appendChild(el('div',{id:'pickMsg', class:'pk-msg'}));
+}
+// 결과 화면: 표시별로 맞힌 수와 틀린 수, 먼저 볼 문항
+function cfResult_(){
+  if(!isConf_() || !Object.keys(STATE.conf||{}).length) return null;
+  const bad = n=>STATE.wrong.has('common-'+n), list = a=>a.map(n=>n+'번').join(', ');
+  const tb = el('tbody',{});
+  CF_MARKS.forEach(mk=>{ const ns = cfNos_(mk), w = ns.filter(bad).length;
+    tb.appendChild(el('tr',{}, el('td',{class:'cf-m'},mk), el('td',{},ns.length+'문항'), el('td',{},(ns.length-w)+'문항'), el('td',{},w+'문항'))); });
+  const sureWrong = cfNos_('○').filter(bad);
+  const luck = cfNos_('△').concat(cfNos_('×')).filter(n=>!bad(n)).sort((a,b)=>a-b);
+  const box = el('div',{class:'diag-section'}, el('div',{class:'diag-section-title'},'확신 표시와 채점 결과'),
+    el('table',{class:'cf-tbl'}, el('thead',{}, el('tr',{}, ...['표시','표시한 문항','맞힌 문항','틀린 문항'].map(t=>el('th',{},t)))), tb));
+  const lab = (t, b)=>box.appendChild(el('div',{class:'q-lab'}, el('div',{class:'q-lab-h'},t), el('div',{class:'q-lab-b'},b)));
+  if(sureWrong.length) lab('○로 표시했지만 틀린 문항: '+list(sureWrong), '근거를 안다고 생각했지만 틀린 문항입니다. 가장 먼저 다시 풀고, 처음에 근거로 삼은 문장이 정말 그 선지의 근거가 되는지 확인해 주세요.');
+  if(luck.length) lab('△나 ×로 표시했지만 맞힌 문항: '+list(luck), '점수는 얻었지만 아직 확실하지 않은 문항입니다. 해설에서 정답의 근거를 찾아 읽고, 헷갈린 선지가 왜 틀렸는지 확인해 주세요.');
+  if(!sureWrong.length && !luck.length) box.appendChild(el('p',{class:'q-lab-b'},'확신한 문항은 모두 맞혔고, 헷갈렸거나 찍은 문항은 모두 틀렸습니다. 스스로 아는 것과 모르는 것을 정확히 구별하고 있습니다.'));
+  return box;
 }
 
 // ─── Step 2: 오답 마킹 ───
@@ -1587,7 +1673,7 @@ function renderStep2(){
   }
 
   const btnRow = el('div',{class:'btn-row'},
-    el('button',{class:'btn btn-ghost', onclick:()=>{STATE.step=1; renderDiag();}},'← 이전'),
+    el('button',{class:'btn btn-ghost', onclick:()=>{STATE.step = isConf_() ? 1.5 : 1; renderDiag();}},'← 이전'),
     el('button',{class:'btn btn-primary', onclick:()=>{ if(checkPick_()){ STATE.step=3; renderDiag(); } }},'다음 단계 →')
   );
   root.appendChild(btnRow);
@@ -1785,7 +1871,8 @@ function pkPickText_(){
   if(STATE.parentMode && isSeminar_()) return '학부모 응답(모름)';
   const t = pkSortKeys_().map(k=>String(k).split('-')[1]+':'+(STATE.pick[k]||'')).join(', ');
   const f = (STATE.fixedRight||[]).map(k=>String(k).split('-')[1]+':'+STATE.pick[k]).join(', ');
-  return f ? (t ? t+' / ' : '')+'정답을 골라 맞음 처리 '+f : t;
+  const p = f ? (t ? t+' / ' : '')+'정답을 골라 맞음 처리 '+f : t;
+  return [cfText_(), p].filter(Boolean).join(', ');
 }
 function pkTimeText_(){ if(STATE.parentMode && isSeminar_()) return '학부모 응답(모름)'; const ts = STATE.timeShort||{}; if(ts.state==='no') return '없음'; const r = pkRangesClean_(); return r.length ? r.map(x=>x.from+'-'+x.to).join(', ') : ''; }
 // 틀렸다고 표시했지만 고른 답이 정답인 문항은 맞힌 문항으로 고친다(학생이 전 문항을 표시하는 경우, 2026-12-15)
@@ -1968,6 +2055,8 @@ function renderStep4(){
     )
   ));
 
+  { const cf = cfResult_(); if(cf) root.appendChild(cf); }
+
   // 이번 오답으로 본 강점과 약점(모든 수능 회차)
   { const sw = renderStrengthWeak_(); if(sw) root.appendChild(sw); }
 
@@ -2031,6 +2120,7 @@ function renderStep4(){
         q.source ? el('span',{class:'q-detail-source'}, q.source) : null,
         q.three ? el('span',{class:'q-detail-three'},'3점') : null,
         pkMk_ ? el('span',{class:'q-detail-pick'}, '고른 답 '+pkMk_) : null,
+        isConf_() && q.scope==='common' && (STATE.conf||{})[q.no] ? el('span',{class:'q-detail-pick'}, '확신 표시 '+STATE.conf[q.no]) : null,
         q.wr!=null ? el('span',{class:'q-detail-wr'}, (/예상/.test(q.wrSource||'')?'예상 오답률 ':'오답률 ')+q.wr+'%') : null
       );
       const block = el('div',{class:'q-detail'}, head);
@@ -2062,7 +2152,7 @@ function renderStep4(){
 
   // 채점 방식 각주 — 학생·학부모가 수치를 오독하지 않도록
   root.appendChild(el('div',{class:'diag-caveat',
-    html:'이 진단은 <b>본인이 직접 표시한 오답</b>을 바탕으로 합니다. 넘긴 문항이나 찍어서 맞은 문항은 집계되지 않으므로, 위 수치는 전국 기준의 절대 오답률이 아니라 <b>스스로의 약점을 비추는 반복 신호</b>로 읽어 주세요. ‘무엇이 문제인가’보다 <b>‘회차를 거듭할수록 같은 약점이 줄어드는가’</b>가 더 중요한 지표입니다.'}));
+    html:'이 진단은 <b>본인이 직접 표시한 오답</b>을 바탕으로 합니다. '+(isConf_() ? '찍어서 맞은 문항은 점수에 그대로 들어가므로 확신 표시 결과를 함께 보고, 위 수치는' : '넘긴 문항이나 찍어서 맞은 문항은 집계되지 않으므로, 위 수치는')+' 전국 기준의 절대 오답률이 아니라 <b>스스로의 약점을 비추는 반복 신호</b>로 읽어 주세요. ‘무엇이 문제인가’보다 <b>‘회차를 거듭할수록 같은 약점이 줄어드는가’</b>가 더 중요한 지표입니다.'}));
 
   // 제출
   const navButtons = [
@@ -2697,7 +2787,7 @@ function submitResult(isManual){
       hits: p.evidence||[], scope: p.scope||''
     }))),
     wrongDetailsJson: JSON.stringify((r.wrongDetails||[]).map(q=>({
-      no: q.no, scope: q.scope, pick: (STATE.pick||{})[(q.scope==='common'?'common':q.scope)+'-'+q.no] || '',
+      no: q.no, scope: q.scope, pick: ((STATE.pick||{})[(q.scope==='common'?'common':q.scope)+'-'+q.no] || '') + (isConf_() && (STATE.conf||{})[q.no] ? ' (확신 표시 '+STATE.conf[q.no]+')' : ''),
       area: q.area||'', source: q.source||'',
       three: !!q.three, wr: q.wr||null,
       coreElement: q.coreElement||'',
