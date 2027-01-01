@@ -252,6 +252,9 @@ body{
 .cf-key b{display:inline-block;min-width:28px;color:var(--cream);font-size:1.05rem}
 .cf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:0 28px}
 .cf-row{flex-wrap:nowrap;justify-content:space-between}
+.cf-ask{flex-wrap:wrap}.cf-ask.need button{border-color:#e8b4b4}
+.cf-body{margin-top:22px}.cf-fill{margin-bottom:12px}
+.cf-part{margin:22px 0 4px;color:var(--gold-soft);font-size:.86rem;font-weight:600}
 .cf-row .pk-no small{margin-left:8px;color:var(--text-muted);font-weight:400;font-size:.78rem}
 .cf-row .pk-b{min-width:46px;min-height:42px}
 .cf-tbl{width:100%;border-collapse:collapse;font-size:.92rem;margin-bottom:6px}
@@ -397,6 +400,13 @@ body.landing .corner-logo{display:none}
 .course-tab:hover{color:var(--cream);border:0;background:rgba(246,246,244,.05)}
 .course-tab.on{background:var(--accent);color:#0b0c15;font-weight:700}
 .course-tab.on:hover{background:var(--accent-soft);color:#0b0c15}
+.exam-card.locked,.exam-card.locked:hover{cursor:default;padding:20px 28px;background:transparent;border-style:dashed;border-color:var(--border-soft);box-shadow:none;transform:none}
+.exam-card.locked .card-top{margin-bottom:6px}
+.exam-card.locked .card-num,.exam-card.locked .card-name{color:var(--text-muted)}
+.exam-card.locked .card-name{font-size:1.08rem;margin-bottom:0}
+.status-locked{color:var(--text-secondary);border:1px solid var(--border-soft)}
+.hw-note{margin:-8px 0 22px;text-align:center;color:var(--text-secondary);font-size:.9rem;line-height:1.75}
+.hw-retry{margin-left:10px;padding:5px 14px;border-radius:999px;border:1px solid var(--border-soft);background:transparent;color:var(--cream);font:inherit;cursor:pointer}
 .course-tab.off,.course-tab.off:hover{opacity:.38;cursor:not-allowed;background:transparent;color:var(--text-muted)}
 .sub-tabs{margin:-28px auto 36px;padding:4px}.sub-tabs .course-tab{padding:8px 18px;font-size:0.86rem}.sub-tabs .sub-count{opacity:.6;font-weight:500;margin-left:2px}
 @media (max-width:640px){.sub-tabs .course-tab{padding:7px 11px;font-size:0.8rem}}
@@ -490,7 +500,7 @@ function currentG3Group(){
   const ok = k=>G3_GROUPS.some(g=>g.key===k);
   try{ const q=new URLSearchParams(location.search).get('g'); if(q && ok(q)) return q; }catch(e){}
   try{ const c=localStorage.getItem('oreum_g3group'); if(c && ok(c)) return c; }catch(e){}
-  return 'suneung';
+  return hwGroup_();   // 지금 나가는 숙제가 있는 묶음(2027-01-01)
 }
 function setG3Group(key){ try{ localStorage.setItem('oreum_g3group',key); }catch(e){} renderRouter(); }
 function examGroup(meta){
@@ -500,6 +510,57 @@ function examGroup(meta){
   if(/대학수학능력시험/.test(t)) return 'suneung';
   if(/평가원/.test(t)) return 'kice';
   return 'hakpyeong';
+}
+// ─── 숙제 순서대로 열기(2027-01-01) ───
+// 진도 체크표 시트 '고3 수능 정규반' 탭의 '나가는 평가원 숙제' 열을 따른다. 고3 정규반 사이트와 같은 연결을 읽으며,
+// 이미 열린 주차와 이번 달 주차만 내려온다(금요반 수업일 18:00에 열림). 앞으로의 숙제 계획은 이 파일에 적지 않는다.
+// 강사용: 주소 뒤에 ?all=1 을 붙이면 잠금 없이 모두 열린다.
+const HW_API = 'https://script.google.com/macros/s/AKfycbxwOIEpOeQUUgEReuyAVsG4ZOBLZWeBB_vVqfVtt0ndE987SQRnv0fKtXUcTsoZ4TTp/exec';
+const HW_KEY = 'oreum_hw_feed';
+const HW = { feed:null, failed:false, loading:null, timer:0 };
+try{ const c = JSON.parse(localStorage.getItem(HW_KEY)); if(c && c.v===1 && Array.isArray(c.weeks)) HW.feed = c; }catch(e){}
+// '17년 6월' → '2018-06', '17년 수능' → '2018-suneung' (시트는 시행 연도, 회차 id는 학년도)
+function hwIds_(t){
+  return [...String(t||'').matchAll(/(\d\d)\s*년\s*(6월|9월|수능)/g)].map(m=>(2001+Number(m[1]))+'-'+({'6월':'06','9월':'09','수능':'suneung'})[m[2]]);
+}
+// 숙제로 나가는 회차(18~26학년도 6월, 9월, 수능)면 시험 순서를, 아니면 0을 준다
+function hwChrono_(meta){
+  const m = courseOf(meta)==='g3' && /^(\d{4})-(06|09|suneung)$/.exec(meta.id);
+  return m && +m[1]>=2018 && +m[1]<=2026 ? +m[1]*10+({'06':1,'09':2,'suneung':3})[m[2]] : 0;
+}
+function hwWeek_(meta){ return ((HW.feed && HW.feed.weeks)||[]).find(w=>hwIds_(w.kice).includes(meta.id)) || null; }
+function hwLocked_(meta){ if(!hwChrono_(meta) || showAllExams()) return false; const w = hwWeek_(meta); return !(w && w.open); }
+function hwDate_(w){ const d = new Date(w.fri+'T00:00:00Z'); return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+' ('+'일월화수목금토'[d.getUTCDay()]+') 18:00'; }
+function hwWhen_(meta){
+  const w = hwWeek_(meta);
+  if(w) return hwDate_(w)+'에 열립니다';
+  if(!HW.feed) return HW.failed ? '숙제 순서를 불러오지 못했습니다' : '숙제 순서를 확인하고 있습니다';
+  return '숙제로 나가는 주에 열립니다';
+}
+// 시트에 나온 주차 순서가 먼저, 아직 나오지 않은 회차는 시험이 치러진 순서
+function hwOrder_(meta){ const w = hwWeek_(meta); return w ? w.w : 1000+hwChrono_(meta); }
+// 가장 최근에 열린 숙제가 있는 묶음. 아직 없으면 평가원 기출
+function hwGroup_(){
+  const open = ((HW.feed && HW.feed.weeks)||[]).filter(w=>w.open && hwIds_(w.kice).length).pop();
+  return open && /suneung$/.test(hwIds_(open.kice)[0]) ? 'suneung' : 'kice';
+}
+function hwSig_(){ return JSON.stringify([HW.failed, HW.feed && HW.feed.weeks.map(w=>[w.w,w.fri,w.kice,w.open])]); }
+function hwLoad_(){
+  if(HW.loading) return HW.loading;
+  const before = hwSig_(), c = new AbortController(), t = setTimeout(()=>c.abort(), 15000);
+  clearTimeout(HW.timer);
+  HW.loading = fetch(HW_API,{cache:'no-store',credentials:'omit',signal:c.signal}).then(r=>r.json()).then(j=>{
+    if(j.v!==1 || !Array.isArray(j.weeks)) throw new Error('feed');
+    HW.feed = j; HW.failed = false;
+    try{ localStorage.setItem(HW_KEY, JSON.stringify(j)); }catch(e){}
+  }).catch(()=>{ HW.failed = true; }).then(()=>{
+    clearTimeout(t); HW.loading = null;
+    // 다음에 열리는 시각에 다시 읽는다(한꺼번에 몰리지 않게 몇 초씩 흩는다)
+    const left = HW.failed ? 60000 : Math.max(0, Date.parse(HW.feed.next+'+09:00')-Date.parse(HW.feed.now+'+09:00'))+500+Math.random()*4000;
+    HW.timer = setTimeout(hwLoad_, Math.min(left, 216e5));
+    if(STATE.view==='router' && hwSig_()!==before){ const y = window.scrollY; renderRouter(); window.scrollTo(0,y); }
+  });
+  return HW.loading;
 }
 function showAllExams(){ try{ return new URLSearchParams(location.search).get('all')==='1'; }catch(e){ return false; } }
 function courseOf(meta){ return (meta && meta.course) || 'g3'; }
@@ -1062,7 +1123,7 @@ function renderRouter(){
   const wrapHeader = el('header', {class:'header'},
     el('div',{class:'brand-row',html:'<img class="brand-logo" src="sign-logo.png" alt="김가경 국어 연구소">'}),
     el('h1',{class:'title',html:'모의고사 <span class="title-accent">진단 시스템</span>'}),
-    el('p',{class:'lead',html:'오답 마킹부터 시간 진단까지 4단계로 자기 약점을 정확히 짚어내는 도구입니다.<br>응시한 회차를 선택해 주세요.'})
+    el('p',{class:'lead',html:'오답 마킹부터 시간 진단까지 단계별로 자기 약점을 정확히 짚어내는 도구입니다.<br>응시한 회차를 선택해 주세요.'})
   );
 
   const course = currentCourse(); STATE.course = course; const cinfo = courseInfo(course);
@@ -1138,16 +1199,28 @@ function renderRouter(){
     root.appendChild(sub);
     const g = G3_GROUPS.find(x=>x.key===gsel);
     const items = exams.filter(m=>examGroup(m)===gsel);
-    const gl = el('div',{class:'exam-list'});
-    items.forEach(meta=>{
-      const card = el('button',{class:'exam-card', onclick:()=>loadExam(meta.id)});
-      card.appendChild(buildCardContent(meta));
-      gl.appendChild(card);
-      cardById[meta.id] = card;
-    });
-    root.appendChild(el('div',{class:'section-label group-label'}, g.label+' · '+items.length+'회'));
-    if(items.length) root.appendChild(gl);
-    else root.appendChild(el('p',{class:'lead'},'이 묶음의 회차는 준비 중입니다.'));
+    const addList = (label, metas, note)=>{
+      const gl = el('div',{class:'exam-list'});
+      metas.forEach(meta=>{
+        const lock = hwLocked_(meta);
+        const card = el(lock ? 'div' : 'button', lock ? {class:'exam-card locked'} : {class:'exam-card', onclick:()=>loadExam(meta.id)});
+        card.appendChild(buildCardContent(meta));
+        gl.appendChild(card);
+        cardById[meta.id] = card;
+      });
+      root.appendChild(el('div',{class:'section-label group-label'}, label+' · '+metas.length+'회'));
+      if(note) root.appendChild(note);
+      root.appendChild(gl);
+    };
+    // 숙제로 나가는 회차는 나가는 순서대로 위에, 숙제가 아닌 회차는 그 아래에 둔다
+    const hw = items.filter(hwChrono_).sort((a,b)=>hwOrder_(a)-hwOrder_(b)), rest = items.filter(m=>!hwChrono_(m));
+    if(hw.length){
+      const note = el('p',{class:'hw-note'}, HW.failed && !HW.feed ? '숙제 순서를 불러오지 못했습니다.' : '숙제가 나가는 순서입니다. 다음 숙제는 금요반 수업일 18:00에 열립니다.');
+      if(HW.failed && !HW.feed) note.appendChild(el('button',{type:'button', class:'hw-retry', onclick:e=>{ e.target.disabled = true; e.target.textContent = '불러오는 중'; hwLoad_().then(()=>{ if(STATE.view==='router') renderRouter(); }); }},'다시 불러오기'));
+      addList(g.label, hw, note);
+    }
+    if(rest.length) addList(hw.length ? '숙제가 아닌 회차' : g.label, rest);
+    if(!items.length) root.appendChild(el('p',{class:'lead'},'이 묶음의 회차는 준비 중입니다.'));
   } else {
     root.appendChild(sectionLabel);
     root.appendChild(list);
@@ -1174,6 +1247,19 @@ function renderRouter(){
 function buildCardContent(meta, data=null){
   const tentative = meta.status === 'tentative';
   const examLabel = data ? data.examMeta.label : '...';
+  const hwWk = hwChrono_(meta) ? hwWeek_(meta) : null;
+  if(hwLocked_(meta)){   // 아직 나가지 않은 숙제
+    const t = document.createElement('template');
+    t.innerHTML = `
+    <div class="card-top">
+      <div class="card-meta-left">
+        <span class="card-num">${hwWk ? hwWk.w+'주차 숙제' : '다음 숙제'}</span>
+        <span class="card-status status-locked">${escape(hwWhen_(meta))}</span>
+      </div>
+    </div>
+    <h2 class="card-name">${escape(data ? examLabel : meta.tagDate.split(' · ')[0])}</h2>`;
+    return t.content;
+  }
 
   // 핵심 변별 자리 — discriminationFlags에서 상위 3개
   let discText = '...';
@@ -1281,6 +1367,7 @@ function buildCardContent(meta, data=null){
       <div class="card-meta-left">
         <span class="card-num">${escape(meta.no)}</span>
         <span class="card-grade">${escape(meta.grade || courseInfo(courseOf(meta)).short)}</span>
+        ${hwWk ? `<span class="card-status status-active">${hwWk.w}주차 숙제</span>` : ''}
         <span class="card-status ${meta.status==='active'?'status-active':'status-tentative'}">${escape(meta.statusLabel)}</span>
       </div>
       <span class="card-arrow">→</span>
@@ -1326,6 +1413,15 @@ function loadExam(examId){
   const meta = EXAM_LIST.find(e=>e.id===examId);
   if(!meta) return;
   document.getElementById('loading').style.display = 'flex';
+  if(hwLocked_(meta)){   // 직접 주소로 들어왔거나 방금 열린 숙제: 한 번 더 확인하고 아직이면 목록으로
+    hwLoad_().then(()=>{
+      if(!hwLocked_(meta)) return loadExam(examId);
+      document.getElementById('loading').style.display = 'none';
+      renderRouter();
+      alert('아직 열리지 않은 숙제입니다. '+hwWhen_(meta)+'.');
+    });
+    return;
+  }
   fetch(meta.file+'?v='+DATA_VER).then(r=>r.json()).then(d=>{
     STATE.examId = examId;
     STATE.data = d;
@@ -1334,7 +1430,7 @@ function loadExam(examId){
     const _em = STATE.data && STATE.data.examMeta;   // 회차에 학년이 따로 적혀 있으면(고1 설명회 특별판 등) 그 학년
     STATE.student = { name:'', school:'', grade: (_em && _em.grade) ? _em.grade : (courseOf(_em)==='g2' ? '고2' : '고3'), choice:null, raw:null };
     STATE.wrong = new Set();
-    STATE.conf = {};
+    STATE.conf = {}; STATE.confMade = null; STATE.confChoice = null;
     STATE.timeAns = {};
     STATE.result = null;
     STATE.yak = null;
@@ -1400,7 +1496,7 @@ function loadExamPreview(examId, choice, pattern){
       choice: choice,
       raw: null
     };
-    STATE.conf = {};
+    STATE.conf = {}; STATE.confMade = null;
     STATE.wrong = generatePreviewWrong(d, choice, pattern);
     STATE.timeAns = generatePreviewTimeAns(pattern);
     STATE.result = computeResult();
@@ -1436,7 +1532,7 @@ function loadExamReport(examId, info){
     STATE.wrong = new Set(wrongList);
     // 시트의 선택선지('28:②, 33:④')를 되살린다 — 없으면 빈 채로 둔다
     STATE.pick = {};
-    STATE.conf = cfParse_(info.pick);
+    STATE.conf = cfParse_(info.pick); STATE.confMade = null;
     if(info.pick){
       // '3:②, 5:모름 / 정답을 골라 맞음 처리 7:③' 형식도 읽는다(2026-12-15)
       String(info.pick).replace(/(\d+)\s*:\s*([①②③④⑤]|모름)/g, (_, no, mk)=>{
@@ -1586,14 +1682,25 @@ function nextFromStep1(){
   STATE.step = isConf_() ? 1.5 : 2; renderDiag();
 }
 
-// ─── 확신 표시(○ △ ×, 2026-12-29): 회차 자료의 examMeta.confidence가 true인 시험(미니 모의고사)만 ───
+// ─── 확신 표시(○ △ ×, 2026-12-29): 회차 자료의 examMeta.confidence가 true인 시험(미니 모의고사)과
+// 고3/N수, 고2 수능 정규반 탭의 모든 회차(2027-01-01, 과제 검사 프로그램의 '확신 표시 옮겨 적기'와 같은 방식) ───
 // 오답을 표시하기 전에 받는다. 시트에는 '선택선지' 칸 맨 앞에 '확신(○ 1 2 | △ 3 | × 4)'로 남는다(서버를 고치지 않아도 저장된다).
 const CF_MARKS = ['○','△','×'];
 const CF_DESC = {'○':'정답의 근거를 설명할 수 있었습니다.','△':'답은 골랐지만 다른 선지와 헷갈렸습니다.','×':'모르고 찍었거나 풀지 못했습니다.'};
-function isConf_(){ const d = STATE.data; return !!(d && d.examMeta && d.examMeta.confidence); }
-function cfNos_(mk){ return Object.keys(STATE.conf||{}).filter(n=>STATE.conf[n]===mk).map(Number).sort((a,b)=>a-b); }
+const CF_COURSES = ['g3','g2'];
+function cfStrict_(){ const d = STATE.data; return !!(d && d.examMeta && d.examMeta.confidence); }   // 미니 모의고사: 모든 문항을 반드시 표시
+function isConf_(){
+  if(!STATE.data || isYaksul()) return false;
+  if(STATE.teacherView && STATE.step===4 && !cfOn_()) return false;   // 확신 표시가 없던 때의 제출을 다시 볼 때
+  return cfStrict_() || CF_COURSES.includes(courseOf(EXAM_LIST.find(e=>e.id===STATE.examId)));
+}
+function cfMap_(){ return STATE.confMade===false ? {} : (STATE.conf||{}); }   // '표시하지 않았어요'를 고르면 없는 것으로 본다
+function cfOn_(){ return Object.keys(cfMap_()).length>0; }
+function cfQs_(){ const q = STATE.data.questions, c = activeChoice(); return (q.common||[]).concat(c && c!=='common' ? (q[c]||[]) : []); }
+function cfNos_(mk){ return Object.keys(cfMap_()).filter(n=>STATE.conf[n]===mk).map(Number).sort((a,b)=>a-b); }
 function cfText_(){
   const t = CF_MARKS.map(mk=>{ const ns = cfNos_(mk); return ns.length ? mk+' '+ns.join(' ') : ''; }).filter(Boolean).join(' | ');
+  if(isConf_() && STATE.confMade===false) return '확신(표시 안 함)';
   return isConf_() && t ? '확신('+t+')' : '';
 }
 function cfParse_(s){
@@ -1603,12 +1710,24 @@ function cfParse_(s){
 }
 function renderConfStep_(){
   if(!STATE.conf) STATE.conf = {};
-  const qs = STATE.data.questions.common;
+  const qs = cfQs_(), strict = cfStrict_();
+  if(STATE.confChoice && STATE.confChoice!==activeChoice()) (STATE.data.questions[activeChoice()]||[]).forEach(q=>{ delete STATE.conf[q.no]; });   // 선택 과목을 바꾸면 선택 문항 표시는 지운다
+  STATE.confChoice = activeChoice();
+  const body = el('div',{class:'cf-body'}), ask = el('div',{class:'yk-take cf-ask'});
+  if(!strict){
+    [[true,'채점 전에 표시했어요'],[false,'표시하지 않았어요']].forEach(([v,t])=>{
+      const b = el('button',{type:'button', class:STATE.confMade===v?'on':'', onclick:()=>{ STATE.confMade = v; ask.classList.remove('need'); [...ask.children].forEach(c=>c.classList.toggle('on', c===b)); body.style.display = v ? '' : 'none'; document.getElementById('pickMsg').textContent = ''; }}, t);
+      ask.appendChild(b);
+    });
+    body.style.display = STATE.confMade===true ? '' : 'none';
+  }
   root.appendChild(el('div',{class:'section'},
-    el('h2',{class:'section-title'},'확신 표시'),
-    el('p',{class:'section-desc'},'오답을 표시하기 전에, 문제를 풀 때 얼마나 확신했는지 문항마다 골라 주세요. 이미 채점했더라도 맞고 틀린 결과에 맞추지 말고 풀 때 느낀 그대로 고릅니다.'),
+    el('h2',{class:'section-title'}, strict ? '확신 표시' : '확신 표시 옮겨 적기'),
+    el('p',{class:'section-desc'}, !strict ? '채점하기 전에 시험지에 적은 ○ △ ×를 그대로 옮겨 주세요. 채점한 뒤에 고치지 않습니다.' : '오답을 표시하기 전에, 문제를 풀 때 얼마나 확신했는지 문항마다 골라 주세요. 이미 채점했더라도 맞고 틀린 결과에 맞추지 말고 풀 때 느낀 그대로 고릅니다.'),
     el('ul',{class:'cf-key'}, ...CF_MARKS.map(mk=>el('li',{}, el('b',{},mk), CF_DESC[mk])))));
   const grid = el('div',{class:'cf-grid'});
+  const paint = ()=>grid.querySelectorAll('.cf-row').forEach(r=>{ const m = STATE.conf[r.getAttribute('data-no')]; r.classList.remove('need');
+    r.querySelectorAll('.pk-b').forEach(b=>{ const on = b.textContent===m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); }); });
   qs.forEach(q=>{
     const row = el('div',{class:'pk-row cf-row', 'data-no':String(q.no)}, el('span',{class:'pk-no'}, q.no+'번', el('small',{}, shortArea(q.area)||'')));
     const opts = el('div',{class:'pk-opts', role:'group', 'aria-label':q.no+'번 확신 표시'});
@@ -1620,11 +1739,14 @@ function renderConfStep_(){
     });
     row.appendChild(opts); grid.appendChild(row);
   });
-  root.appendChild(el('div',{class:'section'}, grid));
+  if(!strict) body.appendChild(el('button',{type:'button', class:'btn btn-ghost cf-fill', onclick:()=>{ qs.forEach(q=>{ if(!STATE.conf[q.no]) STATE.conf[q.no] = '○'; }); paint(); document.getElementById('pickMsg').textContent = ''; }}, '남은 칸을 모두 ○로 채우기'));
+  body.appendChild(grid);
+  root.appendChild(el('div',{class:'section'}, strict ? null : ask, body));
   root.appendChild(el('div',{class:'btn-row'},
     el('button',{class:'btn btn-ghost', onclick:()=>{ STATE.step=1; renderDiag(); }},'← 이전'),
     el('button',{class:'btn btn-primary', onclick:()=>{
-      const miss = qs.filter(q=>!STATE.conf[q.no]);
+      if(!strict && STATE.confMade==null){ ask.classList.add('need'); ask.scrollIntoView({behavior:'smooth', block:'center'}); document.getElementById('pickMsg').textContent = '채점 전에 확신 표시를 했는지 골라 주세요.'; return; }
+      const miss = STATE.confMade===false ? [] : qs.filter(q=>!STATE.conf[q.no]);
       if(miss.length){
         miss.forEach(q=>grid.querySelector('[data-no="'+q.no+'"]').classList.add('need'));
         grid.querySelector('.need').scrollIntoView({behavior:'smooth', block:'center'});
@@ -1636,8 +1758,8 @@ function renderConfStep_(){
 }
 // 결과 화면: 표시별로 맞힌 수와 틀린 수, 먼저 볼 문항
 function cfResult_(){
-  if(!isConf_() || !Object.keys(STATE.conf||{}).length) return null;
-  const bad = n=>STATE.wrong.has('common-'+n), list = a=>a.map(n=>n+'번').join(', ');
+  if(!isConf_() || !cfOn_()) return null;
+  const bad = n=>STATE.wrong.has('common-'+n) || STATE.wrong.has(activeChoice()+'-'+n), list = a=>a.map(n=>n+'번').join(', ');
   const tb = el('tbody',{});
   CF_MARKS.forEach(mk=>{ const ns = cfNos_(mk), w = ns.filter(bad).length;
     tb.appendChild(el('tr',{}, el('td',{class:'cf-m'},mk), el('td',{},ns.length+'문항'), el('td',{},(ns.length-w)+'문항'), el('td',{},w+'문항'))); });
@@ -2128,7 +2250,7 @@ function renderStep4(){
         q.source ? el('span',{class:'q-detail-source'}, q.source) : null,
         q.three ? el('span',{class:'q-detail-three'},'3점') : null,
         pkMk_ ? el('span',{class:'q-detail-pick'}, '고른 답 '+pkMk_) : null,
-        isConf_() && q.scope==='common' && (STATE.conf||{})[q.no] ? el('span',{class:'q-detail-pick'}, '확신 표시 '+STATE.conf[q.no]) : null,
+        isConf_() && cfMap_()[q.no] ? el('span',{class:'q-detail-pick'}, '확신 표시 '+cfMap_()[q.no]) : null,
         q.wr!=null ? el('span',{class:'q-detail-wr'}, (/예상/.test(q.wrSource||'')?'예상 오답률 ':'오답률 ')+q.wr+'%') : null
       );
       const block = el('div',{class:'q-detail'}, head);
@@ -2164,7 +2286,7 @@ function renderStep4(){
 
   // 채점 방식 각주 — 학생·학부모가 수치를 오독하지 않도록
   root.appendChild(el('div',{class:'diag-caveat',
-    html:'이 진단은 <b>본인이 직접 표시한 오답</b>을 바탕으로 합니다. '+(isConf_() ? '찍어서 맞은 문항은 점수에 그대로 들어가므로 확신 표시 결과를 함께 보고, 위 수치는' : '넘긴 문항이나 찍어서 맞은 문항은 집계되지 않으므로, 위 수치는')+' 전국 기준의 절대 오답률이 아니라 <b>스스로의 약점을 비추는 반복 신호</b>로 읽어 주세요. ‘무엇이 문제인가’보다 <b>‘회차를 거듭할수록 같은 약점이 줄어드는가’</b>가 더 중요한 지표입니다.'}));
+    html:'이 진단은 <b>본인이 직접 표시한 오답</b>을 바탕으로 합니다. '+(isConf_() && cfOn_() ? '찍어서 맞은 문항은 점수에 그대로 들어가므로 확신 표시 결과를 함께 보고, 위 수치는' : '넘긴 문항이나 찍어서 맞은 문항은 집계되지 않으므로, 위 수치는')+' 전국 기준의 절대 오답률이 아니라 <b>스스로의 약점을 비추는 반복 신호</b>로 읽어 주세요. ‘무엇이 문제인가’보다 <b>‘회차를 거듭할수록 같은 약점이 줄어드는가’</b>가 더 중요한 지표입니다.'}));
 
   // 제출
   const navButtons = [
@@ -2799,7 +2921,7 @@ function submitResult(isManual){
       hits: p.evidence||[], scope: p.scope||''
     }))),
     wrongDetailsJson: JSON.stringify((r.wrongDetails||[]).map(q=>({
-      no: q.no, scope: q.scope, pick: ((STATE.pick||{})[(q.scope==='common'?'common':q.scope)+'-'+q.no] || '') + (isConf_() && (STATE.conf||{})[q.no] ? ' (확신 표시 '+STATE.conf[q.no]+')' : ''),
+      no: q.no, scope: q.scope, pick: ((STATE.pick||{})[(q.scope==='common'?'common':q.scope)+'-'+q.no] || '') + (isConf_() && cfMap_()[q.no] ? ' (확신 표시 '+cfMap_()[q.no]+')' : ''),
       area: q.area||'', source: q.source||'',
       three: !!q.three, wr: q.wr||null,
       coreElement: q.coreElement||'',
@@ -2982,6 +3104,7 @@ loadConfig().then(()=>{
   root.style.display = '';
   const params = new URLSearchParams(window.location.search);
   logVisit_(params);
+  hwLoad_();   // 숙제 순서
 
   // 강사용 — 학생 결과 재현 (대시보드에서 클릭)
   const reportExamId = params.get('report');
