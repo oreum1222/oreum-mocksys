@@ -2901,6 +2901,9 @@ function submitResult(isManual){
     name: s.name, school: s.school, grade: s.grade,
     choice: s.choice,
     raw: r.raw,
+    // 짧은 시험(미니 모의고사 등)은 100점 만점이 아니므로 강사 메일에 쓸 만점과 문항 수를 함께 보낸다(시트에는 남지 않는다)
+    만점: (exam.mini && !isYaksul()) ? r.totalScore.common + r.totalScore.choice : '',
+    문항수: (exam.mini && !isYaksul()) ? (STATE.data.questions.common||[]).length : '',
     예상등급: r.grade,
     표준점수: (r.gradeCut && r.gradeCut.std) || '',
     백분위: (r.gradeCut && r.gradeCut.pct) || '',
