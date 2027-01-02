@@ -705,6 +705,11 @@ const EXAM_LIST = [
     status: 'active', statusLabel: '정식 운영'
   },
   {
+    id: 'mini-mexx-2027-1', file: 'data/mock-mini-mexx-2027-1.json', course: 'mini', brand: 'mexx', grade: '고2', mini: true,
+    no: 'MEXX 1-1주차', tagDate: 'MEXX 첫 수능 국어 1-1주차 모의고사 · 16문항',
+    status: 'active', statusLabel: '정식 운영'
+  },
+  {
     id: 'g1-2026-10', file: 'data/mock-g1-2026-10.json', course: 'seminar', grade: '고1',
     no: '제 1 회', tagDate: '2026년 10월 · 고1 전국연합학력평가(교육청)',
     status: 'tentative', statusLabel: '가채점 (EBSi 예상 등급컷)'
@@ -1330,7 +1335,7 @@ function buildCardContent(meta, data=null){
       <span class="card-arrow">→</span>
     </div>
     <h2 class="card-name">${escape(examLabel)}</h2>
-    <p class="card-date">${courseOf(meta)==='clinic' ? '[오름] 국어 예비 고1 클리닉' : '[오름] 국어 '+escape(courseInfo(courseOf(meta)).label)}</p>
+    <p class="card-date">${courseOf(meta)==='clinic' ? '[오름] 국어 예비 고1 클리닉' : (meta.brand==='mexx' ? 'MEXX 국어 ' : '[오름] 국어 ')+escape(courseInfo(courseOf(meta)).label)}</p>
     <div class="card-body">
       <div class="card-body-block"><span class="body-label">구성</span><p class="body-value">${comp}</p></div>
       <div class="card-body-block"><span class="body-label">영역</span><p class="body-value">${areas}</p></div>
